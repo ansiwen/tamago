@@ -267,8 +267,11 @@
   </subject>
  </subjects>
 
- <!-- 1 tick = 10 us, minor frames of 100 us as in NetHSM -->
- <scheduling tickRate="100000">
+ <!--
+  @TICK_RATE@ ticks per second: 100000 (minor frames of 100 us) as in NetHSM
+  on hardware, slower under nested virtualization in CI.
+ -->
+ <scheduling tickRate="@TICK_RATE@">
   <partitions>
    <partition name="tau0"><group><subject name="tau0"/></group></partition>
    <partition name="time"><group><subject name="time"/></group></partition>

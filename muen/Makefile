@@ -16,6 +16,10 @@ HARDWARE ?= hardware/qemu-kvm.xml
 PLATFORM ?= platform/$(notdir $(HARDWARE))
 
 OBJ_DIR  := $(CURDIR)/obj
+
+# scheduling ticks per second, 1 tick = 10 us as in NetHSM
+TICK_RATE ?= 100000
+
 RAMSTART := 0x10000000
 SYSTEM   := $(OBJ_DIR)/tamago_smp_system.xml
 
@@ -41,8 +45,11 @@ elf: | $(OBJ_DIR)
 $(OBJ_DIR)/tamago.bin $(OBJ_DIR)/entry: elf
 	./elf2muen.py $(OBJ_DIR)/hello.elf $(OBJ_DIR)/tamago.bin $(RAMSTART) > $(OBJ_DIR)/entry
 
-$(SYSTEM): policy/tamago_smp_system.xml $(OBJ_DIR)/entry
-	sed "s/@TAMAGO_ENTRY@/$$(cat $(OBJ_DIR)/entry)/" $< > $@
+$(SYSTEM): policy/tamago_smp_system.xml $(OBJ_DIR)/entry FORCE
+	sed -e "s/@TAMAGO_ENTRY@/$$(cat $(OBJ_DIR)/entry)/" \
+		-e "s/@TICK_RATE@/$(TICK_RATE)/" $< > $@
+
+FORCE:
 
 pack: $(SYSTEM) $(OBJ_DIR)/tamago.bin
 	# Muen wipes policy/obj on configuration changes, start clean

@@ -95,7 +95,8 @@ jobs:
       - name: Build Muen system image
         run: |
           . muen/ci/env.sh
-          make -C muen iso MUEN_DIR=$HOME/muen TAMAGO=$HOME/tamago-go/bin/go
+          # 1 ms ticks: nested VMX exits are too slow for 10 us ticks
+          make -C muen iso MUEN_DIR=$HOME/muen TAMAGO=$HOME/tamago-go/bin/go TICK_RATE=1000
 
       - uses: actions/upload-artifact@v4
         with:
