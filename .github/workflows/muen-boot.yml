@@ -1,0 +1,58 @@
+# One boot attempt of the Muen image, called by muen.yml. On a runner without
+# Intel VT-x (AMD) it only reports "skipped", so muen.yml tries the next job.
+name: muen-boot
+
+on:
+  workflow_call:
+    inputs:
+      name:
+        required: true
+        type: string
+    outputs:
+      result:
+        value: ${{ jobs.boot.outputs.result }}
+
+jobs:
+  boot:
+    runs-on: ubuntu-24.04
+    outputs:
+      result: ${{ steps.boot.outputs.result || steps.cpu.outputs.result }}
+    steps:
+      - name: Check for Intel VT-x
+        id: cpu
+        run: |
+          grep -m1 "model name" /proc/cpuinfo
+          if grep -q -w vmx /proc/cpuinfo && [ -e /dev/kvm ]; then
+            echo "intel=true" >> $GITHUB_OUTPUT
+          else
+            echo "No VT-x on this runner, skipping boot test"
+            echo "result=skipped" >> $GITHUB_OUTPUT
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.cpu.outputs.intel == 'true'
+        with:
+          path: src
+
+      - uses: actions/download-artifact@v4
+        if: steps.cpu.outputs.intel == 'true'
+        with:
+          name: muen-tamago
+
+      - name: Boot in QEMU/KVM
+        id: boot
+        if: steps.cpu.outputs.intel == 'true'
+        run: |
+          cat /sys/module/kvm_intel/parameters/nested
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y --no-install-recommends qemu-system-x86
+          sudo chmod 666 /dev/kvm
+          if src/muen/ci/run-qemu.sh muen.iso 180; then r=pass; else r=fail; fi
+          echo "result=$r" >> $GITHUB_OUTPUT
+
+      - uses: actions/upload-artifact@v4
+        if: steps.cpu.outputs.intel == 'true'
+        with:
+          name: boot-${{ inputs.name }}
+          path: serial.out
+          if-no-files-found: ignore
