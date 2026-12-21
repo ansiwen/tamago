@@ -1,0 +1,165 @@
+# Build a Muen system with a 2-core TamaGo subject and boot it in QEMU/KVM.
+#
+# Muen needs Intel VT-x: it runs under QEMU/KVM with nested VMX, which GitHub
+# hosted runners only offer on Intel CPUs (most are AMD EPYC). The boot test
+# therefore runs on several runners in parallel, AMD runners skip it, and the
+# verdict needs at least one Intel runner to have passed.
+name: muen
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+env:
+  MUEN_REF: v1.1.1
+  TAMAGO_GO_REF: 9f9c08fd # usbarmory/tamago-go latest, 2026-12-09
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install packages
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y --no-install-recommends \
+            acpica-tools autoconf automake autopoint bc bison cpio file flex \
+            gawk gettext gnupg libelf-dev libgmp-dev libiberty-dev \
+            libncurses-dev libssl-dev libxml2-utils mtools python3-colorlog \
+            python3-lxml tidy unzip xorriso xsltproc xxd zlib1g-dev
+
+      - name: Restore Muen toolchain
+        id: toolchain
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            /opt/gnat
+            /opt/ada
+          key: muen-toolchain-${{ hashFiles('muen/ci/toolchain.sh') }}
+
+      - name: Build Muen toolchain
+        if: steps.toolchain.outputs.cache-hit != 'true'
+        run: |
+          sudo mkdir -p /opt/gnat /opt/ada /opt/ada-src
+          sudo chown $USER /opt/gnat /opt/ada /opt/ada-src
+          muen/ci/toolchain.sh
+
+      - name: Save Muen toolchain
+        if: steps.toolchain.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            /opt/gnat
+            /opt/ada
+          key: ${{ steps.toolchain.outputs.cache-primary-key }}
+
+      - name: Restore Muen tools
+        id: muen
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/muen
+          key: muen-${{ env.MUEN_REF }}-${{ hashFiles('muen/ci/toolchain.sh', 'muen/ci/muen.sh') }}
+
+      - name: Build Muen tools
+        if: steps.muen.outputs.cache-hit != 'true'
+        run: muen/ci/muen.sh ~/muen
+
+      - name: Save Muen tools
+        if: steps.muen.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/muen
+          key: ${{ steps.muen.outputs.cache-primary-key }}
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Restore TamaGo Go distribution
+        id: tamago
+        uses: actions/cache@v4
+        with:
+          path: ~/tamago-go
+          key: tamago-go-${{ env.TAMAGO_GO_REF }}
+
+      - name: Build TamaGo Go distribution
+        if: steps.tamago.outputs.cache-hit != 'true'
+        run: |
+          git clone -q -b latest https://github.com/usbarmory/tamago-go ~/tamago-go
+          git -C ~/tamago-go checkout -q $TAMAGO_GO_REF
+          cd ~/tamago-go/src && GOROOT_BOOTSTRAP=$(go env GOROOT) ./make.bash
+
+      - name: Build Muen system image
+        run: |
+          . muen/ci/env.sh
+          make -C muen iso MUEN_DIR=$HOME/muen TAMAGO=$HOME/tamago-go/bin/go
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: muen-tamago
+          path: |
+            muen/obj/muen.iso
+            muen/obj/hello.elf
+            muen/obj/tamago_smp_system.xml
+
+  boot:
+    needs: build
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        try: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - name: Check for Intel VT-x
+        id: cpu
+        run: |
+          grep -m1 "model name" /proc/cpuinfo
+          if grep -q -w vmx /proc/cpuinfo && [ -e /dev/kvm ]; then
+            echo "intel=true" >> $GITHUB_OUTPUT
+          else
+            echo "No VT-x on this runner, skipping boot test"
+            echo skipped > result
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.cpu.outputs.intel == 'true'
+        with:
+          path: src
+
+      - uses: actions/download-artifact@v4
+        if: steps.cpu.outputs.intel == 'true'
+        with:
+          name: muen-tamago
+
+      - name: Boot in QEMU/KVM
+        if: steps.cpu.outputs.intel == 'true'
+        run: |
+          cat /sys/module/kvm_intel/parameters/nested
+          sudo apt-get update -qq
+          sudo apt-get install -qq -y --no-install-recommends qemu-system-x86
+          sudo chmod 666 /dev/kvm
+          if src/muen/ci/run-qemu.sh muen.iso 180; then echo pass > result; else echo fail > result; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: boot-${{ matrix.try }}
+          path: |
+            result
+            serial.out
+          if-no-files-found: ignore
+
+  verdict:
+    needs: boot
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: boot-*
+      - run: |
+          for f in boot-*/result; do echo "$f: $(cat $f)"; done
+          if grep -q fail boot-*/result; then echo "boot test failed"; exit 1; fi
+          if grep -q pass boot-*/result; then echo "boot test passed"; exit 0; fi
+          echo "no Intel runner was assigned, re-run the workflow"; exit 1
