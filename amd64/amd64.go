@@ -71,6 +71,12 @@ type CPU struct {
 	// [CPU.ServiceInterrupts]
 	ISR func(int)
 
+	// StartAP, when set, replaces the LAPIC INIT-SIPI-SIPI sequence used
+	// by [CPU.InitSMP] to start Application Processor i, for platforms
+	// without a Local APIC (e.g. Muen sibling subjects). APs then poll
+	// for tasks instead of waiting for an NMI, and [CPU.Wake] is not used.
+	StartAP func(i int)
+
 	// init represents the last initialized CPU index
 	init int
 	// features

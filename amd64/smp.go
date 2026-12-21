@@ -37,7 +37,14 @@ const (
 
 	// CR3 value address
 	cr3Address = 0x6028
+
+	// IA32_GS_BASE holds the processor index (see CoreID)
+	MSR_GS_BASE = 0xc0000101
 )
+
+// pollTasks is set when APs poll for tasks rather than waiting for an NMI
+// (see [CPU.StartAP]), it is read by ·apstart.
+var pollTasks bool
 
 // defined in smp.s
 func apinit_reloc(init uintptr, start uintptr)
@@ -87,11 +94,27 @@ func (cpu *CPU) Task(sp, _, gp, fn unsafe.Pointer) {
 		panic("Task exceeds available resources")
 	}
 
+	if pollTasks {
+		// wait for any AP to take the previous task (see ·apstart)
+		for reg.Read64(taskAddress) != 0 {
+		}
+
+		t.Write(taskAddress)
+		cpu.init += 1
+		return
+	}
+
 	t.Write(taskAddress)
 
 	// set last initialized CPU and signal task through NMI
 	cpu.init += 1
 	cpu.LAPIC.IPI(cpu.init, 0, lapic.ICR_DLV_NMI)
+}
+
+// CoreID returns the index of the calling processor, 0 for the BSP and the
+// order of arrival at the idle state for APs started by [CPU.InitSMP].
+func CoreID() uint64 {
+	return reg.ReadMSR(MSR_GS_BASE)
 }
 
 // ID returns the processor identifier.
@@ -115,9 +138,15 @@ func (cpu *CPU) GOMAXPROCS(n int) int {
 
 	// wait for all APs to reach ·apstart idle state
 	if reg.WaitFor(1*time.Second, taskAddress, 0, 0xffffffff, uint32(n-1)) {
-		goos.ProcID = cpu.ID
 		goos.Task = cpu.Task
-		goos.Wake = cpu.Wake
+
+		if pollTasks {
+			// all APs arrived, the semaphore becomes the task mailbox
+			reg.Write64(taskAddress, 0)
+		} else {
+			goos.ProcID = cpu.ID
+			goos.Wake = cpu.Wake
+		}
 	} else {
 		n = 1
 	}
@@ -157,6 +186,17 @@ func (cpu *CPU) InitSMP(n int) {
 
 	// read fresh CR3 as a cpuinit override might have overridden ours
 	reg.Write(cr3Address, uint32(read_cr3()))
+
+	if cpu.StartAP != nil {
+		pollTasks = true
+
+		for i = 1; i < n; i++ {
+			cpu.StartAP(i)
+		}
+
+		cpu.GOMAXPROCS(i)
+		return
+	}
 
 	for i = 1; i < NumCPU(); i++ {
 		if i == n {

@@ -149,7 +149,9 @@ func (cpu *CPU) detectCoreFrequency() {
 }
 
 func (cpu *CPU) initTimers() {
-	cpu.detectCoreFrequency()
+	if cpu.freq == 0 {
+		cpu.detectCoreFrequency()
+	}
 
 	if cpu.freq == 0 {
 		print("WARNING: TSC frequency is unavailable\n")
@@ -157,6 +159,12 @@ func (cpu *CPU) initTimers() {
 	}
 
 	cpu.TimerMultiplier = float64(refFreq) / float64(cpu.freq)
+}
+
+// SetFreq sets the AMD64 core frequency, when invoked before [CPU.Init] the
+// frequency detection is skipped.
+func (cpu *CPU) SetFreq(hz uint64) {
+	cpu.freq = hz
 }
 
 // Freq() returns the AMD64 core frequency.

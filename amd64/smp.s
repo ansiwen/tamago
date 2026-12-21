@@ -159,7 +159,17 @@ TEXT ·apstart<>(SB),NOSPLIT|NOFRAME,$0
 	MOVL	$1, AX
 	LOCK
 	XADDL	AX, 0(BX)
+
+	// keep this AP index in IA32_GS_BASE (see CoreID)
+	INCL	AX
+	XORL	DX, DX
+	MOVL	$(const_MSR_GS_BASE), CX
+	WRMSR
 wait:
+	MOVBLZX	·pollTasks(SB), AX
+	CMPL	AX, $0
+	JNE	poll
+
 	// wait NMI from CPU.Task
 	CLI
 	HLT
@@ -168,25 +178,38 @@ wait:
 	MOVQ	task_pc(AX), R12
 	CMPQ	R12, $0
 	JE	wait
-
+	JMP	run
+poll:
+	// no NMI available (see CPU.StartAP), claim the task atomically
+	PAUSE
+	MOVQ	$(const_taskAddress), AX
+	XORQ	R12, R12
+	XCHGQ	R12, task_pc(AX)
+	CMPQ	R12, $0
+	JE	poll
+run:
 	MOVQ	task_sp(AX), SP
 	MOVQ	task_gp(AX), g
 
-	// clear task
-	MOVQ	$0, task_sp(AX)
+	// clear task, task_sp last as CPU.Task polls it when pollTasks is set
 	MOVQ	$0, task_gp(AX)
 	MOVQ	$0, task_pc(AX)
+	MOVQ	$0, task_sp(AX)
 
 	MOVQ	g, DI
 	CALL	·settls(SB)
 	MOVQ	g, (TLS)
 
+	MOVBLZX	·pollTasks(SB), AX
+	CMPL	AX, $0
+	JNE	start
+
 	// enable LAPIC
 	MOVL	$(const_LAPIC_SVR), AX
 	MOVL	$(1<<const_SVR_ENABLE), (AX)	// set SVR_ENABLE
-
-	// call task target
+start:
 	STI
+	// call task target
 	CALL	R12
 
 	// go back to idle state in case we return
