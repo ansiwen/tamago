@@ -37,7 +37,7 @@
  <memory>
   <memory name="tamago|lowmem" size="16#0009_e000#" caching="WB"/>
   <memory name="tamago|load" size="16#1000#" caching="WB"/>
-  <memory name="crash_audit" physicalAddress="16#0001_0000_0000#" size="16#1000#" caching="UC" type="subject_crash_audit"/>
+  <memory name="crash_audit" physicalAddress="16#7f00_0000#" size="16#1000#" caching="UC" type="subject_crash_audit"/>
   <memory name="control_sm_0" size="16#1000#" caching="WB"><fill pattern="16#ff#"/></memory>
   <memory name="control_sm_1" size="16#1000#" caching="WB"><fill pattern="16#ff#"/></memory>
   <memory name="control_time" size="16#1000#" caching="WB"><fill pattern="16#ff#"/></memory>

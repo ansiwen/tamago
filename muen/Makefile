@@ -11,6 +11,7 @@
 
 MUEN_DIR ?= $(HOME)/muen
 TAMAGO   ?= go
+# Muen hardware and platform description (relative to $(MUEN_DIR)/policy)
 HARDWARE ?= hardware/qemu-kvm.xml
 PLATFORM ?= platform/$(notdir $(HARDWARE))
 
@@ -44,7 +45,8 @@ $(SYSTEM): policy/tamago_smp_system.xml $(OBJ_DIR)/entry
 	sed "s/@TAMAGO_ENTRY@/$$(cat $(OBJ_DIR)/entry)/" $< > $@
 
 pack: $(SYSTEM) $(OBJ_DIR)/tamago.bin
-	mkdir -p $(MUEN_DIR)/policy/obj
+	# Muen wipes policy/obj on configuration changes, start clean
+	rm -rf $(MUEN_DIR)/policy/obj && mkdir -p $(MUEN_DIR)/policy/obj
 	cp $(OBJ_DIR)/tamago.bin $(MUEN_DIR)/policy/obj/
 	$(MUEN_MAKE) pack
 
