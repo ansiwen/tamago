@@ -1,0 +1,19 @@
+name: muen-runner-probe
+on:
+  push:
+    branches: [claude/project-thread-r0kkr4]
+  workflow_dispatch:
+jobs:
+  probe:
+    strategy:
+      matrix:
+        n: [1, 2, 3, 4, 5, 6]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: CPU and KVM facts
+        run: |
+          grep -m1 "model name" /proc/cpuinfo
+          grep -m1 -o -w -E "vmx|svm" /proc/cpuinfo || echo "no vmx/svm flag"
+          ls -l /dev/kvm || true
+          cat /sys/module/kvm_intel/parameters/nested 2>/dev/null || echo "no kvm_intel"
+          cat /sys/module/kvm_amd/parameters/nested 2>/dev/null || echo "no kvm_amd"
