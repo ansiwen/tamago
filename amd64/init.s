@@ -69,9 +69,12 @@ add_pdt_entries:
 	JMP	add_pdt_entries
 
 check_long_mode:
-	MOVL	CR4, AX
-	ANDL	$(1<<7 | 1<<5), AX	// get CR4.(PGE|PAE)
-	JBE	enable_long_mode
+	// CR4.PAE alone does not imply long mode (e.g. Muen Linux profile
+	// subjects start in 32-bit protected mode with PAE set).
+	MOVL	$MSR_EFER, CX
+	RDMSR
+	BTL	$10, AX			// get MSR_EFER.LMA
+	JCC	enable_long_mode
 
 	JMP	·reload_gdt<>(SB)
 
