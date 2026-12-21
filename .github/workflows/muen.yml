@@ -2,9 +2,9 @@
 #
 # Muen needs Intel VT-x: it runs under QEMU/KVM with nested VMX, which GitHub
 # hosted runners only offer on Intel CPUs (about 2 in 3 are AMD EPYC), and a job
-# cannot ask for one. So the boot test runs as two chains of attempts: an
-# attempt that lands on AMD reports "skipped" within seconds and the next one
-# in its chain starts, until a chain gets an Intel runner.
+# cannot ask for one. So the boot test runs as a chain of attempts: an attempt
+# that lands on AMD reports "skipped" within seconds and the next one starts,
+# until one gets an Intel runner.
 name: muen
 
 on:
@@ -106,174 +106,175 @@ jobs:
             muen/obj/hello.elf
             muen/obj/tamago_smp_system.xml
 
-  boot_a1:
+  boot1:
     needs: build
     uses: ./.github/workflows/muen-boot.yml
     with:
-      name: a1
+      name: 1
 
-  boot_a2:
-    needs: [build, boot_a1]
-    if: needs.boot_a1.outputs.result == 'skipped'
+  boot2:
+    needs: [build, boot1]
+    if: needs.boot1.outputs.result == 'skipped'
     uses: ./.github/workflows/muen-boot.yml
     with:
-      name: a2
+      name: 2
 
-  boot_a3:
-    needs: [build, boot_a2]
-    if: needs.boot_a2.outputs.result == 'skipped'
+  boot3:
+    needs: [build, boot2]
+    if: needs.boot2.outputs.result == 'skipped'
     uses: ./.github/workflows/muen-boot.yml
     with:
-      name: a3
+      name: 3
 
-  boot_a4:
-    needs: [build, boot_a3]
-    if: needs.boot_a3.outputs.result == 'skipped'
+  boot4:
+    needs: [build, boot3]
+    if: needs.boot3.outputs.result == 'skipped'
     uses: ./.github/workflows/muen-boot.yml
     with:
-      name: a4
+      name: 4
 
-  boot_a5:
-    needs: [build, boot_a4]
-    if: needs.boot_a4.outputs.result == 'skipped'
+  boot5:
+    needs: [build, boot4]
+    if: needs.boot4.outputs.result == 'skipped'
     uses: ./.github/workflows/muen-boot.yml
     with:
-      name: a5
+      name: 5
 
-  boot_a6:
-    needs: [build, boot_a5]
-    if: needs.boot_a5.outputs.result == 'skipped'
+  boot6:
+    needs: [build, boot5]
+    if: needs.boot5.outputs.result == 'skipped'
     uses: ./.github/workflows/muen-boot.yml
     with:
-      name: a6
+      name: 6
 
-  boot_a7:
-    needs: [build, boot_a6]
-    if: needs.boot_a6.outputs.result == 'skipped'
+  boot7:
+    needs: [build, boot6]
+    if: needs.boot6.outputs.result == 'skipped'
     uses: ./.github/workflows/muen-boot.yml
     with:
-      name: a7
+      name: 7
 
-  boot_a8:
-    needs: [build, boot_a7]
-    if: needs.boot_a7.outputs.result == 'skipped'
+  boot8:
+    needs: [build, boot7]
+    if: needs.boot7.outputs.result == 'skipped'
     uses: ./.github/workflows/muen-boot.yml
     with:
-      name: a8
+      name: 8
 
-  boot_a9:
-    needs: [build, boot_a8]
-    if: needs.boot_a8.outputs.result == 'skipped'
+  boot9:
+    needs: [build, boot8]
+    if: needs.boot8.outputs.result == 'skipped'
     uses: ./.github/workflows/muen-boot.yml
     with:
-      name: a9
+      name: 9
 
-  boot_a10:
-    needs: [build, boot_a9]
-    if: needs.boot_a9.outputs.result == 'skipped'
+  boot10:
+    needs: [build, boot9]
+    if: needs.boot9.outputs.result == 'skipped'
     uses: ./.github/workflows/muen-boot.yml
     with:
-      name: a10
+      name: 10
 
-  boot_a11:
-    needs: [build, boot_a10]
-    if: needs.boot_a10.outputs.result == 'skipped'
+  boot11:
+    needs: [build, boot10]
+    if: needs.boot10.outputs.result == 'skipped'
     uses: ./.github/workflows/muen-boot.yml
     with:
-      name: a11
+      name: 11
 
-  boot_a12:
-    needs: [build, boot_a11]
-    if: needs.boot_a11.outputs.result == 'skipped'
+  boot12:
+    needs: [build, boot11]
+    if: needs.boot11.outputs.result == 'skipped'
     uses: ./.github/workflows/muen-boot.yml
     with:
-      name: a12
+      name: 12
 
-  boot_b1:
-    needs: build
+  boot13:
+    needs: [build, boot12]
+    if: needs.boot12.outputs.result == 'skipped'
     uses: ./.github/workflows/muen-boot.yml
     with:
-      name: b1
+      name: 13
 
-  boot_b2:
-    needs: [build, boot_b1]
-    if: needs.boot_b1.outputs.result == 'skipped'
+  boot14:
+    needs: [build, boot13]
+    if: needs.boot13.outputs.result == 'skipped'
     uses: ./.github/workflows/muen-boot.yml
     with:
-      name: b2
+      name: 14
 
-  boot_b3:
-    needs: [build, boot_b2]
-    if: needs.boot_b2.outputs.result == 'skipped'
+  boot15:
+    needs: [build, boot14]
+    if: needs.boot14.outputs.result == 'skipped'
     uses: ./.github/workflows/muen-boot.yml
     with:
-      name: b3
+      name: 15
 
-  boot_b4:
-    needs: [build, boot_b3]
-    if: needs.boot_b3.outputs.result == 'skipped'
+  boot16:
+    needs: [build, boot15]
+    if: needs.boot15.outputs.result == 'skipped'
     uses: ./.github/workflows/muen-boot.yml
     with:
-      name: b4
+      name: 16
 
-  boot_b5:
-    needs: [build, boot_b4]
-    if: needs.boot_b4.outputs.result == 'skipped'
+  boot17:
+    needs: [build, boot16]
+    if: needs.boot16.outputs.result == 'skipped'
     uses: ./.github/workflows/muen-boot.yml
     with:
-      name: b5
+      name: 17
 
-  boot_b6:
-    needs: [build, boot_b5]
-    if: needs.boot_b5.outputs.result == 'skipped'
+  boot18:
+    needs: [build, boot17]
+    if: needs.boot17.outputs.result == 'skipped'
     uses: ./.github/workflows/muen-boot.yml
     with:
-      name: b6
+      name: 18
 
-  boot_b7:
-    needs: [build, boot_b6]
-    if: needs.boot_b6.outputs.result == 'skipped'
+  boot19:
+    needs: [build, boot18]
+    if: needs.boot18.outputs.result == 'skipped'
     uses: ./.github/workflows/muen-boot.yml
     with:
-      name: b7
+      name: 19
 
-  boot_b8:
-    needs: [build, boot_b7]
-    if: needs.boot_b7.outputs.result == 'skipped'
+  boot20:
+    needs: [build, boot19]
+    if: needs.boot19.outputs.result == 'skipped'
     uses: ./.github/workflows/muen-boot.yml
     with:
-      name: b8
+      name: 20
 
-  boot_b9:
-    needs: [build, boot_b8]
-    if: needs.boot_b8.outputs.result == 'skipped'
+  boot21:
+    needs: [build, boot20]
+    if: needs.boot20.outputs.result == 'skipped'
     uses: ./.github/workflows/muen-boot.yml
     with:
-      name: b9
+      name: 21
 
-  boot_b10:
-    needs: [build, boot_b9]
-    if: needs.boot_b9.outputs.result == 'skipped'
+  boot22:
+    needs: [build, boot21]
+    if: needs.boot21.outputs.result == 'skipped'
     uses: ./.github/workflows/muen-boot.yml
     with:
-      name: b10
+      name: 22
 
-  boot_b11:
-    needs: [build, boot_b10]
-    if: needs.boot_b10.outputs.result == 'skipped'
+  boot23:
+    needs: [build, boot22]
+    if: needs.boot22.outputs.result == 'skipped'
     uses: ./.github/workflows/muen-boot.yml
     with:
-      name: b11
+      name: 23
 
-  boot_b12:
-    needs: [build, boot_b11]
-    if: needs.boot_b11.outputs.result == 'skipped'
+  boot24:
+    needs: [build, boot23]
+    if: needs.boot23.outputs.result == 'skipped'
     uses: ./.github/workflows/muen-boot.yml
     with:
-      name: b12
+      name: 24
 
   verdict:
-    needs: [boot_a1, boot_a2, boot_a3, boot_a4, boot_a5, boot_a6, boot_a7, boot_a8, boot_a9, boot_a10, boot_a11, boot_a12, boot_b1, boot_b2, boot_b3, boot_b4, boot_b5, boot_b6, boot_b7, boot_b8, boot_b9, boot_b10, boot_b11, boot_b12]
+    needs: [boot1, boot2, boot3, boot4, boot5, boot6, boot7, boot8, boot9, boot10, boot11, boot12, boot13, boot14, boot15, boot16, boot17, boot18, boot19, boot20, boot21, boot22, boot23, boot24]
     if: always()
     runs-on: ubuntu-24.04
     steps:
