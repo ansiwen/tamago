@@ -292,7 +292,8 @@
   <majorFrame>
    <cpu id="0">
     <minorFrame partition="tau0" ticks="1"/>
-    <minorFrame partition="dbgserver" ticks="9"/>
+    <minorFrame partition="time" ticks="1"/>
+    <minorFrame partition="dbgserver" ticks="8"/>
     <minorFrame partition="tamago" ticks="10"/>
     <minorFrame partition="tamago" ticks="10"/>
     <minorFrame partition="tamago" ticks="10"/>
