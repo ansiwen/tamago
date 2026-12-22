@@ -198,9 +198,15 @@ func setISR(vector int) {
 }
 
 // idle halts the calling core until pollUntil (nanoseconds, 0 or MaxInt64
-// for no deadline), a wake event or the end of its minor frame.
+// for no deadline), a wake event or at most the end of its current minor
+// frame.
+//
+// The runtime never releases a P on GOOS=tamago, so new goroutines on another
+// core are only found by polling: halting until the end of the minor frame
+// bounds that latency to one minor frame.
 func idle(pollUntil int64) {
-	var trigger uint64
+	core := amd64.CoreID()
+	trigger := reg.Read64(SinfoAddress + uint64(core)*sinfoSlotSize + schedInfoEnd)
 
 	if pollUntil != 0 && pollUntil != math.MaxInt64 {
 		if pollUntil <= nanotime() {
@@ -208,10 +214,13 @@ func idle(pollUntil int64) {
 		}
 
 		ns := uint64(pollUntil)
-		trigger = ns/1e6*tscKhz + ns%1e6*tscKhz/1e6
+
+		if t := ns/1e6*tscKhz + ns%1e6*tscKhz/1e6; t < trigger {
+			trigger = t
+		}
 	}
 
-	halts[amd64.CoreID()]++
+	halts[core]++
 	halt(trigger)
 }
 

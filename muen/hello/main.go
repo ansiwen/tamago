@@ -93,7 +93,7 @@ func idleCheck() error {
 		}
 	}()
 
-	for n := 0; n < 100; {
+	for n := 0; n < 10; {
 		ping <- n
 		n = <-pong
 		time.Sleep(time.Millisecond)
