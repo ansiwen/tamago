@@ -139,6 +139,15 @@
   <!-- core 0: TamaGo bootstrap processor and its SM -->
   <subject name="tamago">
    <vcpu>
+    <vmx>
+     <controls>
+      <proc>
+       <!-- real TSC for the clock and the FIPS CPU jitter entropy source,
+            like NetHSM keyfender -->
+       <RDTSCExiting>0</RDTSCExiting>
+      </proc>
+     </controls>
+    </vmx>
     <registers>
      <gpr>
       <rip>@TAMAGO_ENTRY@</rip>
@@ -218,6 +227,15 @@
   -->
   <subject name="tamago_core1">
    <vcpu>
+    <vmx>
+     <controls>
+      <proc>
+       <!-- real TSC for the clock and the FIPS CPU jitter entropy source,
+            like NetHSM keyfender -->
+       <RDTSCExiting>0</RDTSCExiting>
+      </proc>
+     </controls>
+    </vmx>
     <registers>
      <gpr>
       <rip>16#0000#</rip>

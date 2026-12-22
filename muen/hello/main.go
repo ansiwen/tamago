@@ -7,10 +7,16 @@
 // that can be found in the LICENSE file.
 
 // Hello world for a TamaGo subject on Muen with two SMP cores, it shows
-// goroutines running on both cores and both cores halting while idle.
+// goroutines running on both cores, both cores halting while idle, a TSC
+// based clock and crypto/rand served by the FIPS 140 DRBG (seeded by the CPU
+// jitter entropy source).
+//
+//go:debug fips140=on
 package main
 
 import (
+	"crypto/fips140"
+	"crypto/rand"
 	"fmt"
 	"runtime"
 	"sync"
@@ -63,6 +69,11 @@ func main() {
 		return
 	}
 
+	if err := clockCheck(); err != nil {
+		fmt.Printf("tamago-muen: SMP FAIL, %v\n", err)
+		return
+	}
+
 	if err := idleCheck(); err != nil {
 		fmt.Printf("tamago-muen: SMP FAIL, %v\n", err)
 		return
@@ -108,6 +119,40 @@ func idleCheck() error {
 			return fmt.Errorf("core %d never halted", i)
 		}
 	}
+
+	return nil
+}
+
+// clockCheck verifies the clock resolution and that crypto/rand is served by
+// the FIPS DRBG, whose CPU jitter entropy source needs a fine clock.
+func clockCheck() error {
+	res := time.Hour
+
+	for prev, i := time.Now(), 0; i < 1000; i++ {
+		now := time.Now()
+
+		if d := now.Sub(prev); d > 0 && d < res {
+			res = d
+		}
+
+		prev = now
+	}
+
+	fmt.Printf("tamago-muen: clock resolution %v\n", res)
+
+	if res > 10*time.Microsecond {
+		return fmt.Errorf("clock resolution %v too coarse", res)
+	}
+
+	if !fips140.Enabled() {
+		return fmt.Errorf("FIPS 140 mode not enabled")
+	}
+
+	start := time.Now()
+	buf := make([]byte, 32)
+	rand.Read(buf)
+
+	fmt.Printf("tamago-muen: FIPS 140 DRBG seeded in %v, %x\n", time.Since(start), buf[:8])
 
 	return nil
 }

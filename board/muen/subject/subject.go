@@ -10,8 +10,9 @@
 // for a subject of the Muen Separation Kernel (https://muen.sk) configured
 // like Muen Linux subjects: `linux` component profile (vm vCPU profile,
 // 32-bit protected mode entry), one Subject Monitor (SM) per core emulating
-// CPUID, RDTSC and the COM1 UART, and SMP through sibling subjects started by
-// an SM wakeup event.
+// CPUID and the COM1 UART, and SMP through sibling subjects started by an SM
+// wakeup event. Unlike Linux subjects, RDTSC exiting must be disabled (as for
+// NetHSM's Solo5 subject) as the TSC is the clock source.
 //
 // The Muen v1.1.1 subject information (sinfo) layout is supported.
 //
@@ -112,9 +113,9 @@ func TriggerEvent(event uint64) {
 	vmcall(event)
 }
 
-// nanotime returns the end of the current minor frame of core 0, like the
-// Muen Linux clocksource (resolution is one minor frame) and without RDTSC
-// exits.
+// nanotime returns the TSC in nanoseconds, it requires the policy to disable
+// RDTSC exiting (otherwise the SM returns the minor frame end, as for Muen
+// Linux subjects, which is too coarse for the FIPS CPU jitter entropy source).
 //
 //go:linkname nanotime runtime/goos.Nanotime
 func nanotime() int64 {
@@ -123,7 +124,7 @@ func nanotime() int64 {
 		return 0
 	}
 
-	tsc := reg.Read64(SinfoAddress + schedInfoEnd)
+	tsc := AMD64.Counter()
 
 	return int64(tsc/tscKhz*1e6 + tsc%tscKhz*1e6/tscKhz)
 }
