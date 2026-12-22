@@ -15,7 +15,6 @@ TEXT ·vmcall(SB),NOSPLIT,$0-8
 	RET
 
 #define MSR_GS_BASE	0xc0000101
-#define TIMED_EVENT	0xe00810000	// subject.TimedEventAddress
 
 // func sidt() uintptr
 TEXT ·sidt(SB),NOSPLIT,$16-8
@@ -68,7 +67,7 @@ TEXT ·halt(SB),NOSPLIT,$0-8
 
 	// arm the timed event of this core (Mutimedevents layout)
 	SHLQ	$12, AX
-	MOVQ	$TIMED_EVENT, CX
+	MOVQ	·timedEvent(SB), CX
 	ADDQ	CX, AX
 	MOVQ	$31, 8(AX)		// Event_Nr (TimerEvent)
 	MOVQ	DX, 0(AX)		// TSC_Trigger_Value

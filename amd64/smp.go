@@ -192,6 +192,8 @@ func (cpu *CPU) InitSMP(n int) {
 
 		for i = 1; i < n; i++ {
 			cpu.StartAP(i)
+			// APs share the trampoline stack and GDT, start them one at a time
+			reg.WaitFor(1*time.Second, taskAddress, 0, 0xffffffff, uint32(i))
 		}
 
 		cpu.GOMAXPROCS(i)

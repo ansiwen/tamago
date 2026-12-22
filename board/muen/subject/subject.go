@@ -47,10 +47,11 @@ const (
 	// Scheduling info TSC_Schedule_End offset
 	schedInfoEnd = sinfoRegionSize + 8
 
-	// TimedEventAddress is the virtual address of the timed event page
-	// array, page n belongs to core n of a sibling group (mucfgexpand
-	// moves the origin subject's own page there too).
-	TimedEventAddress = 0xe00810000
+	// sinfo resource array (Musinfo layout)
+	sinfoResources    = 80
+	sinfoResourceSize = 128
+	resKindMemory     = 1
+	memKindTimedEvent = 7
 )
 
 // Interrupt vectors injected by the policy, both only resume a halted core.
@@ -94,6 +95,10 @@ var (
 
 // TSC rate from sinfo, 0 until Init
 var tscKhz uint64
+
+// timedEvent is the address of the timed event page array, page n belongs to
+// core n (the page moves when a subject has siblings, so it is read from sinfo).
+var timedEvent uint64
 
 var (
 	// set by wakeISR, cleared by halt, by core
@@ -142,6 +147,23 @@ func Init() {
 	}
 
 	tscKhz = uint64(uint32(reg.Read64(SinfoAddress + 8)))
+
+	// resource count is the u16 at offset 77
+	for i := uint64(0); i < reg.Read64(SinfoAddress+72)>>40&0xffff; i++ {
+		r := uint64(SinfoAddress + sinfoResources + i*sinfoResourceSize)
+
+		if uint32(reg.Read64(r)) != resKindMemory || uint8(reg.Read64(r+72)) != memKindTimedEvent {
+			continue
+		}
+
+		if addr := reg.Read64(r + 80); timedEvent == 0 || addr < timedEvent {
+			timedEvent = addr
+		}
+	}
+
+	if timedEvent == 0 {
+		panic("no Muen timed event")
+	}
 
 	// initialize BSP, the SM hides TSC frequency information
 	AMD64.SetFreq(tscKhz * 1000)
