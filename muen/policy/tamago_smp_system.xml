@@ -56,6 +56,11 @@
   <event name="serial_irq4_tamago_0" mode="async"/>
   <event name="serial_irq4_tamago_1" mode="async"/>
   <event name="tamago_smp_signal_sm_01" mode="asap"/>
+  <!-- idle: per-core timer (timed event) and cross-core wake-up -->
+  <event name="timer_tamago_0" mode="self"/>
+  <event name="timer_tamago_1" mode="self"/>
+  <event name="wake_tamago_0" mode="asap"/>
+  <event name="wake_tamago_1" mode="asap"/>
   <event name="system_reboot" mode="kernel"/>
   <event name="system_poweroff" mode="kernel"/>
   <event name="system_panic" mode="kernel"/>
@@ -154,12 +159,22 @@
       </event>
       <!-- start core 1, see subject.StartEvent -->
       <event id="3" logical="smp_signal_sm_01" physical="tamago_smp_signal_sm_01"/>
+      <!-- wake core N: subject.WakeEvent+N -->
+      <event id="9" logical="wake_1" physical="wake_tamago_1"/>
+      <!-- timed event: subject.TimerEvent -->
+      <event id="31" logical="timer" physical="timer_tamago_0"/>
      </group>
     </source>
     <target>
      <event logical="resume_after_trap" physical="resume_tamago_0"/>
      <event logical="serial_irq4" physical="serial_irq4_tamago_0">
       <inject_interrupt vector="52"/>
+     </event>
+     <event logical="timer" physical="timer_tamago_0">
+      <inject_interrupt vector="236"/>
+     </event>
+     <event logical="wake" physical="wake_tamago_0">
+      <inject_interrupt vector="237"/>
      </event>
     </target>
    </events>
@@ -223,11 +238,21 @@
      <group name="vmx_exit">
       <default physical="trap_to_sm_1"/>
      </group>
+     <group name="vmcall">
+      <event id="8" logical="wake_0" physical="wake_tamago_0"/>
+      <event id="31" logical="timer" physical="timer_tamago_1"/>
+     </group>
     </source>
     <target>
      <event logical="resume_after_trap" physical="resume_tamago_1"/>
      <event logical="serial_irq4" physical="serial_irq4_tamago_1">
       <inject_interrupt vector="52"/>
+     </event>
+     <event logical="timer" physical="timer_tamago_1">
+      <inject_interrupt vector="236"/>
+     </event>
+     <event logical="wake" physical="wake_tamago_1">
+      <inject_interrupt vector="237"/>
      </event>
     </target>
    </events>

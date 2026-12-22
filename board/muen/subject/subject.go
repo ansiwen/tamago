@@ -21,6 +21,8 @@
 package subject
 
 import (
+	"encoding/binary"
+	"math"
 	"runtime/goos"
 	_ "unsafe"
 
@@ -43,6 +45,17 @@ const (
 
 	// Scheduling info TSC_Schedule_End offset
 	schedInfoEnd = sinfoRegionSize + 8
+
+	// TimedEventAddress is the virtual address of the timed event page
+	// array, page n belongs to core n of a sibling group (mucfgexpand
+	// moves the origin subject's own page there too).
+	TimedEventAddress = 0xe00810000
+)
+
+// Interrupt vectors injected by the policy, both only resume a halted core.
+const (
+	TimerVector = 236
+	WakeVector  = 237
 )
 
 // Peripheral registers
@@ -54,6 +67,14 @@ const (
 // StartEvent is the VMCALL event number raised to start core 1, core n uses
 // StartEvent+n-1 (`smp_signal_sm_NN` events in Muen Linux SMP policies).
 var StartEvent = 3
+
+// WakeEvent is the VMCALL event number raised to wake halted core n with
+// WakeEvent+n (see [goos.Wake]).
+var WakeEvent = 8
+
+// TimerEvent is the VMCALL event number written to the timed event page, it
+// must be a `self` event injecting TimerVector (hardcoded in subject.s).
+const TimerEvent = 31
 
 // Peripheral instances
 var (
@@ -73,8 +94,18 @@ var (
 // TSC rate from sinfo, 0 until Init
 var tscKhz uint64
 
+var (
+	// set by wakeISR, cleared by halt, by core
+	wakePending [64]uint32
+	// idle halts, by core
+	halts [64]uint64
+)
+
 // defined in subject.s
 func vmcall(event uint64)
+func halt(trigger uint64)
+func sidt() uintptr
+func wakeISRAddr() uintptr
 
 // TriggerEvent raises the argument Muen event number (VMCALL hypercall).
 func TriggerEvent(event uint64) {
@@ -115,9 +146,10 @@ func Init() {
 	AMD64.SetFreq(tscKhz * 1000)
 	AMD64.Init()
 
-	// shortcut: busy polling idle, no wakeup interrupts (no LAPIC);
-	// upgrade to the Muen timed event page and sleep events.
+	// replace the LAPIC based idle governor until init() installs the
+	// wakeup ISRs
 	goos.Idle = func(_ int64) {}
+	goos.ProcID = amd64.CoreID
 
 	// initialize serial console
 	UART0.Init()
@@ -126,6 +158,12 @@ func Init() {
 func init() {
 	// trap CPU exceptions
 	AMD64.EnableExceptions()
+
+	setISR(TimerVector)
+	setISR(WakeVector)
+
+	goos.Idle = idle
+	goos.Wake = wake
 
 	// initialize sibling subjects as APs
 	AMD64.StartAP = func(i int) {
@@ -142,4 +180,49 @@ func InitSMP(n int) {
 // CoreID returns the index of the calling core within the sibling group.
 func CoreID() uint64 {
 	return amd64.CoreID()
+}
+
+// setISR points the argument IDT vector to wakeISR.
+func setISR(vector int) {
+	desc := &amd64.GateDescriptor{
+		SegmentSelector: 1 << 3,
+		Attributes:      amd64.InterruptGate,
+	}
+	desc.SetOffset(wakeISRAddr())
+
+	buf := desc.Bytes()
+	addr := uint(sidt()) + uint(vector*len(buf))
+
+	reg.Write64(uint64(addr), binary.LittleEndian.Uint64(buf[0:]))
+	reg.Write64(uint64(addr+8), binary.LittleEndian.Uint64(buf[8:]))
+}
+
+// idle halts the calling core until pollUntil (nanoseconds, 0 or MaxInt64
+// for no deadline), a wake event or the end of its minor frame.
+func idle(pollUntil int64) {
+	var trigger uint64
+
+	if pollUntil != 0 && pollUntil != math.MaxInt64 {
+		if pollUntil <= nanotime() {
+			return
+		}
+
+		ns := uint64(pollUntil)
+		trigger = ns/1e6*tscKhz + ns%1e6*tscKhz/1e6
+	}
+
+	halts[amd64.CoreID()]++
+	halt(trigger)
+}
+
+// Halts returns how many times the argument core halted while idle.
+func Halts(core int) uint64 {
+	return halts[core]
+}
+
+// wake resumes a halted core (see [goos.Wake]).
+func wake(procid uint64) {
+	if procid != amd64.CoreID() {
+		vmcall(uint64(WakeEvent) + procid)
+	}
 }

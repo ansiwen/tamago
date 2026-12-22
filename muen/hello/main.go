@@ -7,7 +7,7 @@
 // that can be found in the LICENSE file.
 
 // Hello world for a TamaGo subject on Muen with two SMP cores, it shows
-// goroutines running on both cores.
+// goroutines running on both cores and both cores halting while idle.
 package main
 
 import (
@@ -58,9 +58,56 @@ func main() {
 		}
 	}
 
-	if len(used) == cores {
-		fmt.Printf("tamago-muen: SMP OK, goroutines ran on %d cores\n", cores)
-	} else {
+	if len(used) != cores {
 		fmt.Printf("tamago-muen: SMP FAIL, goroutines ran on %d of %d cores\n", len(used), cores)
+		return
 	}
+
+	if err := idleCheck(); err != nil {
+		fmt.Printf("tamago-muen: SMP FAIL, %v\n", err)
+		return
+	}
+
+	fmt.Printf("tamago-muen: SMP OK, goroutines ran on %d cores\n", cores)
+}
+
+// idleCheck verifies that idle cores halt and are woken by their timer
+// (time.Sleep) and by the other core (goroutine hand-offs).
+func idleCheck() error {
+	var before [cores]uint64
+
+	for i := range cores {
+		before[i] = subject.Halts(i)
+	}
+
+	start := time.Now()
+	time.Sleep(300 * time.Millisecond)
+	fmt.Printf("tamago-muen: slept %v\n", time.Since(start))
+
+	ping := make(chan int)
+	pong := make(chan int)
+
+	go func() {
+		for n := range ping {
+			pong <- n + 1
+		}
+	}()
+
+	for n := 0; n < 100; {
+		ping <- n
+		n = <-pong
+		time.Sleep(time.Millisecond)
+	}
+	close(ping)
+
+	for i := range cores {
+		n := subject.Halts(i) - before[i]
+		fmt.Printf("tamago-muen: core %d halted %d times while idle\n", i, n)
+
+		if n == 0 {
+			return fmt.Errorf("core %d never halted", i)
+		}
+	}
+
+	return nil
 }
