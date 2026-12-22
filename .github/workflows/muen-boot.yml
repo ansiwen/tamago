@@ -48,8 +48,9 @@ jobs:
           sudo apt-get install -qq -y --no-install-recommends qemu-system-x86
           sudo chmod 666 /dev/kvm
           r=pass
-          for cores in 1 3; do
-            src/muen/ci/run-qemu.sh cores-$cores/muen.iso $cores 180 || r=fail
+          for t in "hello 1" "hello 3" "net 2"; do
+            set -- $t
+            src/muen/ci/run-qemu.sh $1-$2/muen.iso $1 $2 180 || r=fail
           done
           echo "result=$r" >> $GITHUB_OUTPUT
 

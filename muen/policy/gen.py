@@ -9,10 +9,13 @@
 # github.com/usbarmory/tamago/board/muen/subject, whose StartEvent, WakeEvent
 # and TimerEvent numbers must match the VMCALL ids used here).
 #
+# The app is hello or net, net adds a 1-core subject tamago_peer running the
+# same image, connected to the TamaGo subject by a pair of channels.
+#
 # Usage:
-#   gen.py system <cores> <tick rate> <entry>  > system.xml
-#   gen.py hardware <cores> < qemu-kvm.xml     > hardware.xml
-#   gen.py cpus <cores>                          (Muen CPUs, QEMU -smp cores)
+#   gen.py system <app> <cores> <tick rate> <entry>  > system.xml
+#   gen.py hardware <app> <cores> < qemu-kvm.xml     > hardware.xml
+#   gen.py cpus <app> <cores>              (Muen CPUs, QEMU -smp cores)
 
 import re
 import sys
@@ -25,18 +28,26 @@ TIMER_VECTOR = 236
 WAKE_VECTOR = 237
 
 
-def cpus(n):
-    """Muen CPUs for n TamaGo cores: Muen v1.1.1 tools fail with a single
-    CPU (mucfgexpand CPU ID allocator), so 1 core still uses 2 CPUs."""
-    return max(n, 2)
+def cpus(total):
+    """Muen CPUs for the argument number of TamaGo cores: Muen v1.1.1 tools
+    fail with a single CPU (mucfgexpand CPU ID allocator), so 1 core still
+    uses 2 CPUs."""
+    return max(total, 2)
 
 
-def subject_name(i):
-    return "tamago" if i == 0 else f"tamago_core{i}"
-
-
-def system(n, tick_rate, entry):
+def system(app, n, tick_rate, entry):
     assert 1 <= n <= 28, "event ids: start events must stay below 31"
+    net = app == "net"
+    total = n + net  # core n is the peer
+
+    def subject_name(i):
+        if i == n:
+            return "tamago_peer"
+        return "tamago" if i == 0 else f"tamago_core{i}"
+
+    def siblings(i):
+        return [k for k in range(n) if k != i] if i < n else []
+
     out = []
     w = out.append
 
@@ -68,13 +79,15 @@ def system(n, tick_rate, entry):
  </expressions>
 
  <memory>
-  <memory name="tamago|lowmem" size="16#0009_e000#" caching="WB"/>
-  <memory name="tamago|load" size="16#1000#" caching="WB"/>
   <memory name="crash_audit" physicalAddress="16#7f00_0000#" size="16#1000#" caching="UC" type="subject_crash_audit"/>
   <memory name="control_time" size="16#1000#" caching="WB"><fill pattern="16#ff#"/></memory>
   <memory name="status_time" size="16#1000#" caching="WB"><fill pattern="16#00#"/></memory>
 ''')
-    for i in range(n):
+    for i in (0, n)[:1 + net]:
+        w(f'''  <memory name="{subject_name(i)}|lowmem" size="16#0009_e000#" caching="WB"/>
+  <memory name="{subject_name(i)}|load" size="16#1000#" caching="WB"/>
+''')
+    for i in range(total):
         w(f'''  <memory name="control_sm_{i}" size="16#1000#" caching="WB"><fill pattern="16#ff#"/></memory>
   <memory name="status_sm_{i}" size="16#1000#" caching="WB"><fill pattern="16#00#"/></memory>
 ''')
@@ -87,25 +100,28 @@ def system(n, tick_rate, entry):
   <event name="system_poweroff" mode="kernel"/>
   <event name="system_panic" mode="kernel"/>
 ''')
-    for i in range(n):
+    for i in range(total):
         w(f'''  <event name="trap_to_sm_{i}" mode="switch"/>
   <event name="resume_tamago_{i}" mode="switch"/>
   <event name="serial_irq4_tamago_{i}" mode="async"/>
   <event name="timer_tamago_{i}" mode="self"/>
 ''')
-        if i > 0:
+        if 0 < i < n:
             w(f'  <event name="tamago_smp_signal_sm_{i:02d}" mode="asap"/>\n')
-        for k in range(n):
-            if k != i:
-                w(f'  <event name="wake_tamago_{i}_{k}" mode="asap"/>\n')
+        for k in siblings(i):
+            w(f'  <event name="wake_tamago_{i}_{k}" mode="asap"/>\n')
     w(''' </events>
 
  <channels>
   <channel name="time_info" size="16#1000#"/>
   <channel name="debuglog_time" size="$logchannel_size"/>
 ''')
-    for i in range(n):
+    for i in range(total):
         w(f'  <channel name="debuglog_tamago_{i}" size="$logchannel_size"/>\n')
+    if net:
+        w('''  <channel name="net_to_peer" size="16#0010_0000#"/>
+  <channel name="net_from_peer" size="16#0010_0000#"/>
+''')
     w(''' </channels>
 
  <components>
@@ -160,9 +176,9 @@ def system(n, tick_rate, entry):
    </events>
    <component ref="dbgserver">
 ''')
-    for i in range(n):
+    for i in range(total):
         w(f'    <map logical="log_channel{i + 1}" physical="debuglog_tamago_{i}"/>\n')
-    w(f'''    <map logical="log_channel{n + 1}" physical="debuglog_time"/>
+    w(f'''    <map logical="log_channel{total + 1}" physical="debuglog_time"/>
     <map logical="crash_audit" physical="crash_audit"/>
     <map logical="debugconsole" physical="serial_device_1">
      <map logical="port" physical="ioport1"/>
@@ -173,7 +189,7 @@ def system(n, tick_rate, entry):
   </subject>
 ''')
 
-    for i in range(n):
+    for i in range(total):
         name = subject_name(i)
         # real TSC for the clock and the FIPS CPU jitter entropy source, like
         # NetHSM keyfender
@@ -185,9 +201,9 @@ def system(n, tick_rate, entry):
      </controls>
     </vmx>
 '''
-        if i == 0:
+        if i in (0, n):
             w(f'''
-  <!-- core 0: TamaGo bootstrap processor -->
+  <!-- TamaGo bootstrap processor -->
   <subject name="{name}">
    <vcpu>
 {vmx}    <registers>
@@ -238,9 +254,8 @@ def system(n, tick_rate, entry):
 ''')
             for k in range(1, n):
                 w(f'      <event id="{START_EVENT + k - 1}" logical="smp_signal_sm_{k:02d}" physical="tamago_smp_signal_sm_{k:02d}"/>\n')
-        for k in range(n):
-            if k != i:
-                w(f'      <event id="{WAKE_EVENT + k}" logical="wake_{k}" physical="wake_tamago_{i}_{k}"/>\n')
+        for k in siblings(i):
+            w(f'      <event id="{WAKE_EVENT + k}" logical="wake_{k}" physical="wake_tamago_{i}_{k}"/>\n')
         w(f'''      <event id="{TIMER_EVENT}" logical="timer" physical="timer_tamago_{i}"/>
      </group>
     </source>
@@ -253,19 +268,26 @@ def system(n, tick_rate, entry):
       <inject_interrupt vector="{TIMER_VECTOR}"/>
      </event>
 ''')
-        for k in range(n):
-            if k != i:
-                w(f'''     <event logical="wake_from_{k}" physical="wake_tamago_{k}_{i}">
+        for k in siblings(i):
+            w(f'''     <event logical="wake_from_{k}" physical="wake_tamago_{k}_{i}">
       <inject_interrupt vector="{WAKE_VECTOR}"/>
      </event>
 ''')
         w('''    </target>
    </events>
 ''')
-        if i == 0:
-            w('''   <component ref="tamago">
-    <map logical="lowmem" physical="tamago|lowmem"/>
-    <map logical="load" physical="tamago|load"/>
+        if i in (0, n):
+            if net:
+                # logical names as seen by a NetHSM unikernel subject
+                rx, tx = ("net_from_peer", "net_to_peer")[::1 if i == 0 else -1]
+                w(f'''   <channels>
+    <reader logical="net|in" physical="{rx}" virtualAddress="16#000e_0300_0000#"/>
+    <writer logical="net|out" physical="{tx}" virtualAddress="16#000e_0310_0000#"/>
+   </channels>
+''')
+            w(f'''   <component ref="tamago">
+    <map logical="lowmem" physical="{name}|lowmem"/>
+    <map logical="load" physical="{name}|load"/>
    </component>
 ''')
         else:
@@ -287,7 +309,7 @@ def system(n, tick_rate, entry):
      </group>
     </source>
 ''')
-        if i > 0:
+        if 0 < i < n:
             w(f'''    <target>
      <event logical="start_ap" physical="tamago_smp_signal_sm_{i:02d}">
       <inject_interrupt vector="36"/>
@@ -320,7 +342,7 @@ def system(n, tick_rate, entry):
    <partition name="time"><group><subject name="time"/></group></partition>
    <partition name="dbgserver"><group><subject name="dbgserver"/></group></partition>
 ''')
-    for i in range(n):
+    for i in range(total):
         w(f'''   <partition name="{subject_name(i)}">
     <group>
      <subject name="{subject_name(i)}"/>
@@ -331,7 +353,7 @@ def system(n, tick_rate, entry):
     w('  </partitions>\n')
 
     # with a single core, dbgserver gets the second Muen CPU (see cpus)
-    dbg = "dbgserver" if n > 1 else "tamago"
+    dbg = "dbgserver" if total > 1 else "tamago"
     cpu0 = [
         # major frame 0: tau0 switches to major frame 1
         [("tau0", 1), ("time", 1), (dbg, 8)] + [("tamago", 10)] * 9,
@@ -342,10 +364,10 @@ def system(n, tick_rate, entry):
         for p, t in frame:
             w(f'    <minorFrame partition="{p}" ticks="{t}"/>\n')
         w('   </cpu>\n')
-        for i in range(1, cpus(n)):
+        for i in range(1, cpus(total)):
             w(f'   <cpu id="{i}">\n')
             for _ in range(10):
-                p = subject_name(i) if n > 1 else "dbgserver"
+                p = subject_name(i) if total > 1 else "dbgserver"
                 w(f'    <minorFrame partition="{p}" ticks="10"/>\n')
             w('   </cpu>\n')
         w('  </majorFrame>\n')
@@ -355,9 +377,9 @@ def system(n, tick_rate, entry):
     return "".join(out)
 
 
-def hardware(n, src):
+def hardware(total, src):
     # Muen uses even APIC IDs only (one thread per core, QEMU runs threads=2)
-    m = cpus(n)
+    m = cpus(total)
     apics = "".join(f'    <cpu apicId="{2 * i}"/>\n' for i in range(m))
     src, count = re.subn(r'<processor cpuCores="\d+"', f'<processor cpuCores="{m}"', src)
     assert count == 1
@@ -367,11 +389,15 @@ def hardware(n, src):
 
 
 if __name__ == "__main__":
-    if sys.argv[1] == "cpus":
-        print(cpus(int(sys.argv[2])))
-    elif sys.argv[1] == "system":
-        sys.stdout.write(system(int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]))
-    elif sys.argv[1] == "hardware":
-        sys.stdout.write(hardware(int(sys.argv[2]), sys.stdin.read()))
+    if len(sys.argv) < 4 or sys.argv[2] not in ("hello", "net"):
+        sys.exit("usage: gen.py system|hardware|cpus hello|net <cores> ...")
+    cmd, app, n = sys.argv[1], sys.argv[2], int(sys.argv[3])
+    total = n + (app == "net")
+    if cmd == "cpus":
+        print(cpus(total))
+    elif cmd == "system":
+        sys.stdout.write(system(app, n, int(sys.argv[4]), sys.argv[5]))
+    elif cmd == "hardware":
+        sys.stdout.write(hardware(total, sys.stdin.read()))
     else:
-        sys.exit("usage: gen.py system|hardware ...")
+        sys.exit(f"unknown command {cmd}")

@@ -52,6 +52,7 @@ const (
 	sinfoResourceSize = 128
 	resKindMemory     = 1
 	memKindTimedEvent = 7
+	memKindChannel    = 5
 )
 
 // Interrupt vectors injected by the policy, both only resume a halted core.
@@ -139,8 +140,9 @@ func nanotime() int64 {
 //
 //go:linkname Init runtime/goos.Hwinit1
 func Init() {
-	// map sinfo array, outside the default cpuinit page tables
-	AMD64.ConfigurePDPT(SinfoAddress, SinfoAddress+1<<30, amd64.TTE_P)
+	// map sinfo array, timed events and channels, outside the default
+	// cpuinit page tables (the policy enforces read-only regions)
+	AMD64.ConfigurePDPT(SinfoAddress, SinfoAddress+1<<30, amd64.TTE_RW|amd64.TTE_P)
 
 	if reg.Read64(SinfoAddress) != sinfoMagic {
 		panic("invalid Muen sinfo")
@@ -148,9 +150,8 @@ func Init() {
 
 	tscKhz = uint64(uint32(reg.Read64(SinfoAddress + 8)))
 
-	// resource count is the u16 at offset 77
-	for i := uint64(0); i < reg.Read64(SinfoAddress+72)>>40&0xffff; i++ {
-		r := uint64(SinfoAddress + sinfoResources + i*sinfoResourceSize)
+	for i := range resourceCount() {
+		r := resource(i)
 
 		if uint32(reg.Read64(r)) != resKindMemory || uint8(reg.Read64(r+72)) != memKindTimedEvent {
 			continue

@@ -1,4 +1,5 @@
-# Build Muen systems with a 1-core and a 3-core TamaGo subject and boot them in QEMU/KVM.
+# Build Muen systems with a 1-core and a 3-core TamaGo subject, and one with two
+# networked TamaGo subjects, and boot them in QEMU/KVM.
 #
 # Muen needs Intel VT-x: it runs under QEMU/KVM with nested VMX, which GitHub
 # hosted runners only offer on Intel CPUs (about 2 in 3 are AMD EPYC), and a job
@@ -78,6 +79,9 @@ jobs:
           go-version: stable
           cache: false
 
+      - name: Test network driver
+        run: go test ./board/muen/muennet
+
       - name: Restore TamaGo Go distribution
         id: tamago
         uses: actions/cache@v4
@@ -96,17 +100,18 @@ jobs:
         run: |
           . muen/ci/env.sh
           # 10 ms ticks: nested VMX exits are too slow for 10 us ticks
-          for cores in 1 3; do
-            make -C muen iso CORES=$cores MUEN_DIR=$HOME/muen TAMAGO=$HOME/tamago-go/bin/go TICK_RATE=100
+          for t in "hello 1" "hello 3" "net 2"; do
+            set -- $t
+            make -C muen iso APP=$1 CORES=$2 MUEN_DIR=$HOME/muen TAMAGO=$HOME/tamago-go/bin/go TICK_RATE=100
           done
 
       - uses: actions/upload-artifact@v4
         with:
           name: muen-tamago
           path: |
-            muen/obj/cores-*/muen.iso
-            muen/obj/cores-*/hello.elf
-            muen/obj/cores-*/*.xml
+            muen/obj/*/muen.iso
+            muen/obj/*/tamago.elf
+            muen/obj/*/*.xml
 
   boot1:
     needs: build

@@ -11,13 +11,15 @@
 
 MUEN_DIR ?= $(HOME)/muen
 TAMAGO   ?= go
+# hello or net (see their main.go)
+APP      ?= hello
 # TamaGo subject cores, one Muen CPU each
 CORES    ?= 2
 # Muen QEMU/KVM hardware description, CPUs adjusted to CORES, and platform
 HARDWARE_SRC ?= $(MUEN_DIR)/policy/hardware/qemu-kvm.xml
 PLATFORM     ?= platform/qemu-kvm.xml
 
-OBJ_DIR  := $(CURDIR)/obj/cores-$(CORES)
+OBJ_DIR  := $(CURDIR)/obj/$(APP)-$(CORES)
 HARDWARE := $(OBJ_DIR)/hardware.xml
 
 # scheduling ticks per second, 1 tick = 10 us as in NetHSM
@@ -41,18 +43,18 @@ $(OBJ_DIR):
 	mkdir -p $@
 
 elf: | $(OBJ_DIR)
-	cd .. && GOOS=tamago GOOSPKG=github.com/usbarmory/tamago GOARCH=amd64 \
+	cd $(APP) && GOOS=tamago GOOSPKG=github.com/usbarmory/tamago GOARCH=amd64 \
 		$(TAMAGO) build -trimpath -ldflags "-T 0x10010000 -R 0x1000 -X main.cores=$(CORES)" \
-		-o $(OBJ_DIR)/hello.elf ./muen/hello
+		-o $(OBJ_DIR)/tamago.elf .
 
 $(OBJ_DIR)/tamago.bin $(OBJ_DIR)/entry: elf
-	./elf2muen.py $(OBJ_DIR)/hello.elf $(OBJ_DIR)/tamago.bin $(RAMSTART) > $(OBJ_DIR)/entry
+	./elf2muen.py $(OBJ_DIR)/tamago.elf $(OBJ_DIR)/tamago.bin $(RAMSTART) > $(OBJ_DIR)/entry
 
 $(SYSTEM): policy/gen.py $(OBJ_DIR)/entry FORCE
-	./policy/gen.py system $(CORES) $(TICK_RATE) "$$(cat $(OBJ_DIR)/entry)" > $@
+	./policy/gen.py system $(APP) $(CORES) $(TICK_RATE) "$$(cat $(OBJ_DIR)/entry)" > $@
 
 $(HARDWARE): policy/gen.py $(HARDWARE_SRC) | $(OBJ_DIR)
-	./policy/gen.py hardware $(CORES) < $(HARDWARE_SRC) > $@
+	./policy/gen.py hardware $(APP) $(CORES) < $(HARDWARE_SRC) > $@
 
 FORCE:
 
