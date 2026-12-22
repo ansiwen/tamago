@@ -1,4 +1,4 @@
-# Muen system with a 2-core TamaGo subject
+# Muen system with an N-core TamaGo subject (CORES)
 # https://github.com/usbarmory/tamago
 #
 # Copyright (c) The TamaGo Authors. All Rights Reserved.
@@ -11,11 +11,14 @@
 
 MUEN_DIR ?= $(HOME)/muen
 TAMAGO   ?= go
-# Muen hardware and platform description (relative to $(MUEN_DIR)/policy)
-HARDWARE ?= hardware/qemu-kvm.xml
-PLATFORM ?= platform/$(notdir $(HARDWARE))
+# TamaGo subject cores, one Muen CPU each
+CORES    ?= 2
+# Muen QEMU/KVM hardware description, CPUs adjusted to CORES, and platform
+HARDWARE_SRC ?= $(MUEN_DIR)/policy/hardware/qemu-kvm.xml
+PLATFORM     ?= platform/qemu-kvm.xml
 
-OBJ_DIR  := $(CURDIR)/obj
+OBJ_DIR  := $(CURDIR)/obj/cores-$(CORES)
+HARDWARE := $(OBJ_DIR)/hardware.xml
 
 # scheduling ticks per second, 1 tick = 10 us as in NetHSM
 TICK_RATE ?= 100000
@@ -39,19 +42,21 @@ $(OBJ_DIR):
 
 elf: | $(OBJ_DIR)
 	cd .. && GOOS=tamago GOOSPKG=github.com/usbarmory/tamago GOARCH=amd64 \
-		$(TAMAGO) build -trimpath -ldflags "-T 0x10010000 -R 0x1000" \
+		$(TAMAGO) build -trimpath -ldflags "-T 0x10010000 -R 0x1000 -X main.cores=$(CORES)" \
 		-o $(OBJ_DIR)/hello.elf ./muen/hello
 
 $(OBJ_DIR)/tamago.bin $(OBJ_DIR)/entry: elf
 	./elf2muen.py $(OBJ_DIR)/hello.elf $(OBJ_DIR)/tamago.bin $(RAMSTART) > $(OBJ_DIR)/entry
 
-$(SYSTEM): policy/tamago_smp_system.xml $(OBJ_DIR)/entry FORCE
-	sed -e "s/@TAMAGO_ENTRY@/$$(cat $(OBJ_DIR)/entry)/" \
-		-e "s/@TICK_RATE@/$(TICK_RATE)/" $< > $@
+$(SYSTEM): policy/gen.py $(OBJ_DIR)/entry FORCE
+	./policy/gen.py system $(CORES) $(TICK_RATE) "$$(cat $(OBJ_DIR)/entry)" > $@
+
+$(HARDWARE): policy/gen.py $(HARDWARE_SRC) | $(OBJ_DIR)
+	./policy/gen.py hardware $(CORES) < $(HARDWARE_SRC) > $@
 
 FORCE:
 
-pack: $(SYSTEM) $(OBJ_DIR)/tamago.bin
+pack: $(SYSTEM) $(HARDWARE) $(OBJ_DIR)/tamago.bin
 	# Muen wipes policy/obj on configuration changes, start clean
 	rm -rf $(MUEN_DIR)/policy/obj && mkdir -p $(MUEN_DIR)/policy/obj
 	cp $(OBJ_DIR)/tamago.bin $(MUEN_DIR)/policy/obj/

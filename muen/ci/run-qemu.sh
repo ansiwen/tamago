@@ -2,12 +2,13 @@
 # Boot a Muen ISO in QEMU/KVM with nested VMX (Muen's emulate setup) and wait
 # for the TamaGo example result on the serial console.
 #
-# Usage: run-qemu.sh <muen.iso> [timeout seconds]
+# Usage: run-qemu.sh <muen.iso> <cores> [timeout seconds]
 set -e
 
 ISO=$1
-TIMEOUT=${2:-180}
-LOG=serial.out
+CORES=$2
+TIMEOUT=${3:-180}
+LOG=serial-$CORES.out
 
 rm -f $LOG
 qemu-system-x86_64 \
@@ -17,7 +18,7 @@ qemu-system-x86_64 \
 	-machine q35,accel=kvm,kernel-irqchip=split \
 	-cpu IvyBridge-IBRS,+invtsc,+vmx \
 	-m 5120 \
-	-smp cores=2,threads=2,sockets=1 \
+	-smp cores=$(python3 "$(dirname "$0")/../policy/gen.py" cpus "$CORES"),threads=2,sockets=1 \
 	-device intel-iommu,intremap=on,device-iotlb=on \
 	-device virtio-net-pci,bus=pcie.0,addr=2.0,netdev=net0,disable-legacy=on,disable-modern=off,iommu_platform=on,ats=on \
 	-netdev user,id=net0 \

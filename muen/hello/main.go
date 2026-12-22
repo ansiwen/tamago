@@ -6,8 +6,8 @@
 // Use of this source code is governed by the license
 // that can be found in the LICENSE file.
 
-// Hello world for a TamaGo subject on Muen with two SMP cores, it shows
-// goroutines running on both cores, both cores halting while idle, a TSC
+// Hello world for a TamaGo subject on Muen with N SMP cores, it shows
+// goroutines running on all cores, all cores halting while idle, a TSC
 // based clock and crypto/rand served by the FIPS 140 DRBG (seeded by the CPU
 // jitter entropy source).
 //
@@ -19,24 +19,36 @@ import (
 	"crypto/rand"
 	"fmt"
 	"runtime"
+	"strconv"
 	"sync"
 	"time"
 
 	"github.com/usbarmory/tamago/board/muen/subject"
 )
 
-const cores = 2
+// number of cores, must match the policy (set with -X main.cores=N)
+var cores = "2"
+
+var n int
 
 func main() {
 	fmt.Printf("tamago-muen: hello from TamaGo %s on Muen\n", runtime.Version())
 
-	subject.InitSMP(cores)
+	var err error
+
+	if n, err = strconv.Atoi(cores); err != nil || n < 1 || n > 64 {
+		fmt.Printf("tamago-muen: SMP FAIL, invalid core count %q\n", cores)
+		return
+	}
+
+	subject.InitSMP(n)
 	fmt.Printf("tamago-muen: GOMAXPROCS=%d\n", runtime.GOMAXPROCS(-1))
 
 	var wg sync.WaitGroup
-	seen := make([][cores]int, cores)
+	seen := make([][]int, n)
 
-	for i := range cores {
+	for i := range n {
+		seen[i] = make([]int, n)
 		wg.Add(1)
 
 		go func() {
@@ -44,7 +56,7 @@ func main() {
 
 			// stay busy, so that each goroutine keeps one P
 			for end := time.Now().Add(200 * time.Millisecond); time.Now().Before(end); {
-				if id := subject.CoreID(); id < cores {
+				if id := int(subject.CoreID()); id < n {
 					seen[i][id]++
 				}
 			}
@@ -64,8 +76,8 @@ func main() {
 		}
 	}
 
-	if len(used) != cores {
-		fmt.Printf("tamago-muen: SMP FAIL, goroutines ran on %d of %d cores\n", len(used), cores)
+	if len(used) != n {
+		fmt.Printf("tamago-muen: SMP FAIL, goroutines ran on %d of %d cores\n", len(used), n)
 		return
 	}
 
@@ -79,15 +91,15 @@ func main() {
 		return
 	}
 
-	fmt.Printf("tamago-muen: SMP OK, goroutines ran on %d cores\n", cores)
+	fmt.Printf("tamago-muen: SMP OK, goroutines ran on %d cores\n", n)
 }
 
 // idleCheck verifies that idle cores halt and are woken by their timer
 // (time.Sleep) and by the other core (goroutine hand-offs).
 func idleCheck() error {
-	var before [cores]uint64
+	before := make([]uint64, n)
 
-	for i := range cores {
+	for i := range n {
 		before[i] = subject.Halts(i)
 	}
 
@@ -111,11 +123,11 @@ func idleCheck() error {
 	}
 	close(ping)
 
-	for i := range cores {
-		n := subject.Halts(i) - before[i]
-		fmt.Printf("tamago-muen: core %d halted %d times while idle\n", i, n)
+	for i := range n {
+		h := subject.Halts(i) - before[i]
+		fmt.Printf("tamago-muen: core %d halted %d times while idle\n", i, h)
 
-		if n == 0 {
+		if h == 0 {
 			return fmt.Errorf("core %d never halted", i)
 		}
 	}

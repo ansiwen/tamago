@@ -71,7 +71,7 @@ var StartEvent = 3
 
 // WakeEvent is the VMCALL event number raised to wake halted core n with
 // WakeEvent+n (see [goos.Wake]).
-var WakeEvent = 8
+var WakeEvent = 32
 
 // TimerEvent is the VMCALL event number written to the timed event page, it
 // must be a `self` event injecting TimerVector (hardcoded in subject.s).
